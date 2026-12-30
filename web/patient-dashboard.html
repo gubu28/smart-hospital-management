@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Patient Dashboard - Smart Hospital</title>
+    <link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+    <nav class="navbar">
+        <a href="index.html" class="navbar-brand">🏥 Smart Hospital</a>
+        <ul class="nav-links" id="navbar-actions"></ul>
+    </nav>
+
+    <div class="container">
+        <div class="card" style="display: flex; justify-content: space-between; align-items: center;">
+            <div>
+                <h2 id="patient-welcome" style="color: var(--secondary-color);">Welcome Back</h2>
+                <p id="patient-info" style="color: var(--text-muted);"></p>
+            </div>
+            <a href="doctor-search.html" class="btn btn-primary">+ Book New Appointment</a>
+        </div>
+
+        <div class="grid-4">
+            <div class="stat-card">
+                <h4>Upcoming Appointments</h4>
+                <div class="val" id="stat-upcoming">0</div>
+            </div>
+            <div class="stat-card" style="border-left-color: var(--success-color);">
+                <h4>Medical Records</h4>
+                <div class="val" id="stat-records">0</div>
+            </div>
+            <div class="stat-card" style="border-left-color: var(--warning-color);">
+                <h4>Pending Bills</h4>
+                <div class="val" id="stat-bills">0</div>
+            </div>
+            <div class="stat-card" style="border-left-color: var(--secondary-color);">
+                <h4>Prescriptions</h4>
+                <div class="val" id="stat-prescriptions">0</div>
+            </div>
+        </div>
+
+        <!-- APPOINTMENTS TABLE -->
+        <div class="card">
+            <h3 style="margin-bottom: 1rem;">My Appointments</h3>
+            <div class="table-responsive">
+                <table class="table">
+                    <thead>
+                        <tr>
+                            <th>Appt #</th>
+                            <th>Doctor & Department</th>
+                            <th>Date & Time</th>
+                            <th>Priority</th>
+                            <th>Status</th>
+                            <th>Action</th>
+                        </tr>
+                    </thead>
+                    <tbody id="appointments-list">
+                        <tr><td colspan="6" style="text-align: center;">Loading appointments...</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <!-- PRESCRIPTIONS & MEDICAL RECORDS -->
+        <div class="grid-3" style="grid-template-columns: 1fr 1fr;">
+            <div class="card">
+                <h3>Diagnostic Records</h3>
+                <div id="records-list" style="margin-top: 1rem;">Loading records...</div>
+            </div>
+            <div class="card">
+                <h3>My Bills & Invoices</h3>
+                <div id="bills-list" style="margin-top: 1rem;">Loading bills...</div>
+            </div>
+        </div>
+    </div>
+
+    <script src="js/app.js"></script>
+    <script>
+        document.addEventListener('DOMContentLoaded', async () => {
+            const patient = App.getPatient();
+            if (!patient) {
+                window.location.href = 'login.html';
+                return;
+            }
+
+            document.getElementById('patient-welcome').innerText = `Welcome, ${patient.firstName} ${patient.lastName}`;
+            document.getElementById('patient-info').innerText = `Phone: ${patient.phone} | Blood Group: ${patient.bloodGroup} | Gender: ${patient.gender}`;
+
+            try {
+                // Fetch Appointments
+                const appts = await App.request('/patient/appointments');
+                document.getElementById('stat-upcoming').innerText = appts.filter(a => a.status === 'SCHEDULED').length;
+
+                const apptBody = document.getElementById('appointments-list');
+                if (appts.length === 0) {
+                    apptBody.innerHTML = '<tr><td colspan="6" style="text-align:center;">No appointments found.</td></tr>';
+                } else {
+                    apptBody.innerHTML = appts.map(a => `
+                        <tr>
+                            <td><strong>${a.appointmentNumber}</strong></td>
+                            <td>${a.doctorName || 'Dr. Specialist'}<br><small style="color:var(--text-muted);">${a.departmentName || ''}</small></td>
+                            <td>${a.appointmentDate} at ${a.appointmentTime}</td>
+                            <td><span class="badge badge-${a.priorityLevel.toLowerCase()}">${a.priorityLevel}</span></td>
+                            <td><span class="badge badge-${a.status.toLowerCase()}">${a.status}</span></td>
+                            <td>
+                                ${a.status === 'SCHEDULED' ? `<button onclick="cancelAppt(${a.id})" class="btn btn-danger" style="padding:0.3rem 0.8rem; font-size:0.8rem;">Cancel</button>` : '-'}
+                            </td>
+                        </tr>
+                    `).join('');
+                }
+
+                // Fetch Records
+                const records = await App.request('/patient/medical-records');
+                document.getElementById('stat-records').innerText = records.length;
+                const recContainer = document.getElementById('records-list');
+                recContainer.innerHTML = records.length === 0 ? '<p style="color:var(--text-muted);">No records found.</p>' :
+                    records.map(r => `
+                        <div style="background:rgba(15,23,42,0.6); padding:1rem; border-radius:8px; margin-bottom:0.8rem;">
+                            <h4 style="color:var(--secondary-color);">${r.diagnosis}</h4>
+                            <p style="font-size:0.9rem; color:var(--text-muted);">Symptoms: ${r.symptoms || 'N/A'}</p>
+                            <p style="font-size:0.85rem; margin-top:0.4rem;">Treatment: ${r.treatmentPlan || 'N/A'}</p>
+                        </div>
+                    `).join('');
+
+                // Fetch Bills
+                const bills = await App.request('/patient/bills');
+                document.getElementById('stat-bills').innerText = bills.filter(b => b.paymentStatus === 'PENDING').length;
+                const billContainer = document.getElementById('bills-list');
+                billContainer.innerHTML = bills.length === 0 ? '<p style="color:var(--text-muted);">No bills found.</p>' :
+                    bills.map(b => `
+                        <div style="background:rgba(15,23,42,0.6); padding:1rem; border-radius:8px; margin-bottom:0.8rem; display:flex; justify-content:space-between; align-items:center;">
+                            <div>
+                                <strong>Invoice #${b.id}</strong> (${b.appointmentNumber || ''})<br>
+                                <span style="font-size:1.1rem; color:var(--success-color); font-weight:700;">$${b.totalAmount}</span>
+                            </div>
+                            <div>
+                                ${b.paymentStatus === 'PENDING' ? `<a href="payment.html?billId=${b.id}" class="btn btn-primary" style="padding:0.4rem 1rem; font-size:0.85rem;">Pay Now</a>` : '<span class="badge badge-completed">PAID</span>'}
+                            </div>
+                        </div>
+                    `).join('');
+
+            } catch (err) {
+                console.error(err);
+            }
+        });
+
+        async function cancelAppt(id) {
+            if (!confirm('Are you sure you want to cancel this appointment?')) return;
+            try {
+                const patient = App.getPatient();
+                await App.request('/appointments/cancel', {
+                    method: 'POST',
+                    body: JSON.stringify({ appointmentId: id, patientId: patient.id })
+                });
+                alert('Appointment cancelled successfully.');
+                window.location.reload();
+            } catch (err) {
+                alert(err.message);
+            }
+        }
+    </script>
+</body>
+</html>

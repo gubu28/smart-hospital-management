@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Book Appointment - Smart Hospital</title>
+    <link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+    <nav class="navbar">
+        <a href="index.html" class="navbar-brand">🏥 Smart Hospital</a>
+        <ul class="nav-links" id="navbar-actions"></ul>
+    </nav>
+
+    <div class="container" style="max-width: 600px; margin-top: 2rem;">
+        <div class="card">
+            <h2 style="text-align: center; color: var(--secondary-color); margin-bottom: 1.5rem;">Schedule Appointment Slot</h2>
+            <div id="alert-box"></div>
+
+            <div id="doctor-summary" style="background:rgba(15,23,42,0.6); padding:1rem; border-radius:8px; margin-bottom:1.5rem;">
+                Loading doctor details...
+            </div>
+
+            <form id="booking-form">
+                <input type="hidden" id="doctorId">
+
+                <div class="grid-3" style="grid-template-columns: 1fr 1fr; gap:1rem;">
+                    <div class="form-group">
+                        <label>Appointment Date</label>
+                        <input type="date" id="appointmentDate" class="form-control" required>
+                    </div>
+                    <div class="form-group">
+                        <label>Appointment Time</label>
+                        <input type="time" id="appointmentTime" class="form-control" value="09:00" required>
+                    </div>
+                </div>
+
+                <div class="form-group">
+                    <label>Priority Triage Level</label>
+                    <select id="priorityLevel" class="form-control">
+                        <option value="NORMAL">NORMAL (FIFO Queue)</option>
+                        <option value="URGENT">URGENT (Elevated Triage)</option>
+                        <option value="EMERGENCY">EMERGENCY (High Heap Triage)</option>
+                        <option value="CRITICAL">CRITICAL (Top Priority Triage Queue)</option>
+                    </select>
+                </div>
+
+                <div class="form-group">
+                    <label>Reason for Visit / Symptoms</label>
+                    <textarea id="reason" class="form-control" rows="3" placeholder="Describe symptoms or medical concern..."></textarea>
+                </div>
+
+                <button type="submit" class="btn btn-primary" style="width: 100%; margin-top: 1rem;">Confirm & Book Appointment</button>
+            </form>
+        </div>
+    </div>
+
+    <script src="js/app.js"></script>
+    <script>
+        document.addEventListener('DOMContentLoaded', async () => {
+            const patient = App.getPatient();
+            if (!patient) {
+                alert('Please log in as a patient to book appointments.');
+                window.location.href = 'login.html';
+                return;
+            }
+
+            const urlParams = new URLSearchParams(window.location.search);
+            const docId = urlParams.get('doctorId') || 1;
+            document.getElementById('doctorId').value = docId;
+
+            // Set default date to today
+            const today = new Date().toISOString().split('T')[0];
+            document.getElementById('appointmentDate').value = today;
+
+            try {
+                const docs = await App.request('/doctor/search');
+                const doc = docs.find(d => d.id == docId) || docs[0];
+                document.getElementById('doctor-summary').innerHTML = `
+                    <h3 style="color:var(--secondary-color);">${doc.fullName}</h3>
+                    <p style="color:var(--text-muted); font-size:0.9rem;">${doc.specialization} | Department: ${doc.departmentName || 'Clinical'}</p>
+                    <p style="color:var(--success-color); font-weight:700; margin-top:0.4rem;">Consultation Fee: $${doc.consultationFee}</p>
+                `;
+            } catch (e) {}
+        });
+
+        document.getElementById('booking-form').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const patient = App.getPatient();
+            const payload = {
+                patientId: patient.id,
+                doctorId: document.getElementById('doctorId').value,
+                appointmentDate: document.getElementById('appointmentDate').value,
+                appointmentTime: document.getElementById('appointmentTime').value,
+                priorityLevel: document.getElementById('priorityLevel').value,
+                reason: document.getElementById('reason').value
+            };
+
+            try {
+                const res = await App.request('/appointments/book', {
+                    method: 'POST',
+                    body: JSON.stringify(payload)
+                });
+                App.showAlert(`Appointment ${res.appointmentNumber} booked successfully!`, 'success');
+                setTimeout(() => { window.location.href = 'patient-dashboard.html'; }, 1200);
+            } catch (err) {
+                App.showAlert(err.message, 'danger');
+            }
+        });
+    </script>
+</body>
+</html>

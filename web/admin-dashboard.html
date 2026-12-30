@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Admin Command Center - Smart Hospital</title>
+    <link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+    <nav class="navbar">
+        <a href="index.html" class="navbar-brand">🏥 Smart Hospital</a>
+        <ul class="nav-links" id="navbar-actions"></ul>
+    </nav>
+
+    <div class="container">
+        <h2 style="color:var(--secondary-color); margin-bottom:1.5rem;">Hospital Administration Command Center</h2>
+
+        <div class="grid-4">
+            <div class="stat-card">
+                <h4>Total Patients</h4>
+                <div class="val" id="metric-patients">0</div>
+            </div>
+            <div class="stat-card" style="border-left-color: var(--secondary-color);">
+                <h4>Total Doctors</h4>
+                <div class="val" id="metric-doctors">0</div>
+            </div>
+            <div class="stat-card" style="border-left-color: var(--warning-color);">
+                <h4>Today's Appointments</h4>
+                <div class="val" id="metric-today">0</div>
+            </div>
+            <div class="stat-card" style="border-left-color: var(--success-color);">
+                <h4>Total Hospital Revenue</h4>
+                <div class="val" id="metric-revenue">$0.00</div>
+            </div>
+        </div>
+
+        <!-- DOCTORS DIRECTORY -->
+        <div class="card">
+            <h3>Registered Medical Practitioners</h3>
+            <div class="table-responsive">
+                <table class="table">
+                    <thead>
+                        <tr>
+                            <th>Doctor Name</th>
+                            <th>Department</th>
+                            <th>Specialization</th>
+                            <th>License #</th>
+                            <th>Experience</th>
+                            <th>Consultation Fee</th>
+                        </tr>
+                    </thead>
+                    <tbody id="doctors-admin-list">
+                        <tr><td colspan="6">Loading doctors...</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <!-- REPORTS & AUDIT TRAIL -->
+        <div class="grid-3" style="grid-template-columns: 1fr 1fr;">
+            <div class="card">
+                <h3>Department Revenue Report</h3>
+                <div class="table-responsive">
+                    <table class="table">
+                        <thead>
+                            <tr><th>Department</th><th>Doctors</th><th>Appointments</th><th>Revenue</th></tr>
+                        </thead>
+                        <tbody id="dept-report-body">
+                            <tr><td colspan="4">Loading department metrics...</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <div class="card">
+                <h3>System Audit Trail Log</h3>
+                <div style="max-height: 300px; overflow-y: auto;">
+                    <table class="table">
+                        <thead>
+                            <tr><th>Action</th><th>Target</th><th>Timestamp</th></tr>
+                        </thead>
+                        <tbody id="audit-log-body">
+                            <tr><td colspan="3">Loading audit logs...</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="js/app.js"></script>
+    <script>
+        document.addEventListener('DOMContentLoaded', async () => {
+            const user = App.getUser();
+            if (!user || user.role !== 'ADMIN') {
+                window.location.href = 'login.html';
+                return;
+            }
+
+            try {
+                // Fetch Admin Metrics
+                const metrics = await App.request('/admin/metrics');
+                document.getElementById('metric-patients').innerText = metrics.totalPatients;
+                document.getElementById('metric-doctors').innerText = metrics.totalDoctors;
+                document.getElementById('metric-today').innerText = metrics.todayAppointmentsCount;
+                document.getElementById('metric-revenue').innerText = `$${metrics.totalRevenue}`;
+
+                // Fetch Doctors List
+                const docs = await App.request('/admin/doctors');
+                document.getElementById('doctors-admin-list').innerHTML = docs.map(d => `
+                    <tr>
+                        <td><strong>${d.fullName}</strong></td>
+                        <td>${d.departmentName || 'N/A'}</td>
+                        <td>${d.specialization}</td>
+                        <td><code>${d.licenseNumber}</code></td>
+                        <td>${d.experienceYears} Years</td>
+                        <td>$${d.consultationFee}</td>
+                    </tr>
+                `).join('');
+
+                // Department Revenue Report
+                const deptReport = await App.request('/admin/reports/department-revenue');
+                document.getElementById('dept-report-body').innerHTML = deptReport.map(r => `
+                    <tr>
+                        <td><strong>${r.departmentName}</strong></td>
+                        <td>${r.doctorCount}</td>
+                        <td>${r.appointmentCount}</td>
+                        <td style="color:var(--success-color); font-weight:700;">$${r.totalRevenue}</td>
+                    </tr>
+                `).join('');
+
+                // Audit Logs
+                const logs = await App.request('/admin/audit-logs');
+                document.getElementById('audit-log-body').innerHTML = logs.map(l => `
+                    <tr>
+                        <td><span class="badge badge-normal">${l.action}</span></td>
+                        <td>${l.entityName} #${l.entityId || '-'}</td>
+                        <td><small style="color:var(--text-muted);">${l.timestamp || ''}</small></td>
+                    </tr>
+                `).join('');
+            } catch (err) {
+                console.error(err);
+            }
+        });
+    </script>
+</body>
+</html>

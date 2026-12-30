@@ -1,0 +1,19 @@
+# Compiled Java classes and build output
+bin/
+*.class
+
+# Local database credentials (copy from src/application.properties.example)
+src/application.properties
+
+# IDE files
+.vscode/
+.idea/
+*.iml
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Logs & temporary files
+*.log
+*.tmp

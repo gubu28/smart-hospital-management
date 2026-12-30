@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Doctor Dashboard - Smart Hospital</title>
+    <link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+    <nav class="navbar">
+        <a href="index.html" class="navbar-brand">🏥 Smart Hospital</a>
+        <ul class="nav-links" id="navbar-actions"></ul>
+    </nav>
+
+    <div class="container">
+        <div class="card" style="display:flex; justify-content:space-between; align-items:center;">
+            <div>
+                <h2 id="doctor-welcome" style="color:var(--secondary-color);">Doctor Portal</h2>
+                <p id="doctor-info" style="color:var(--text-muted);"></p>
+            </div>
+            <button onclick="callNextPatient()" class="btn btn-primary" style="padding: 0.8rem 1.6rem; font-size:1.05rem;">
+                ⚡ Call Next Patient (Priority Queue Engine)
+            </button>
+        </div>
+
+        <div id="alert-box"></div>
+
+        <!-- ACTIVE CONSULTATION CARD -->
+        <div id="active-consultation-card" class="card" style="display:none; border-left:4px solid var(--warning-color);">
+            <h3 style="color:var(--warning-color); margin-bottom:1rem;">Active Consultation In Progress</h3>
+            <div id="active-patient-details"></div>
+
+            <!-- DIAGNOSIS FORM -->
+            <form id="diagnosis-form" style="margin-top:1.5rem;">
+                <input type="hidden" id="active-appt-id">
+                <input type="hidden" id="active-patient-id">
+                <div class="grid-3" style="grid-template-columns: 1fr 1fr; gap:1rem;">
+                    <div class="form-group">
+                        <label>Clinical Diagnosis</label>
+                        <input type="text" id="diagnosis" class="form-control" placeholder="e.g. Stage 1 Hypertension" required>
+                    </div>
+                    <div class="form-group">
+                        <label>Symptoms</label>
+                        <input type="text" id="symptoms" class="form-control" placeholder="e.g. Headaches, dizziness">
+                    </div>
+                </div>
+                <div class="form-group">
+                    <label>Treatment Plan</label>
+                    <textarea id="treatmentPlan" class="form-control" rows="2" placeholder="Recommended medical advice and therapy"></textarea>
+                </div>
+                <div class="form-group">
+                    <label>Doctor Notes</label>
+                    <textarea id="doctorNotes" class="form-control" rows="2" placeholder="Internal clinical notes"></textarea>
+                </div>
+                <button type="submit" class="btn btn-success">Complete Consultation & Record Diagnosis</button>
+            </form>
+        </div>
+
+        <!-- QUEUE MONITOR -->
+        <div class="grid-3" style="grid-template-columns: 1fr 1fr;">
+            <div class="card">
+                <h3 style="color:var(--critical-color);">🚨 Emergency Heap Triage Queue</h3>
+                <div class="table-responsive">
+                    <table class="table">
+                        <thead>
+                            <tr><th>Appt #</th><th>Patient</th><th>Priority</th></tr>
+                        </thead>
+                        <tbody id="emergency-queue-body">
+                            <tr><td colspan="3">No emergency patients in queue.</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+            <div class="card">
+                <h3 style="color:var(--secondary-color);">📋 Normal FIFO Queue</h3>
+                <div class="table-responsive">
+                    <table class="table">
+                        <thead>
+                            <tr><th>Appt #</th><th>Patient</th><th>Time</th></tr>
+                        </thead>
+                        <tbody id="normal-queue-body">
+                            <tr><td colspan="3">No routine patients in queue.</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="js/app.js"></script>
+    <script>
+        document.addEventListener('DOMContentLoaded', async () => {
+            const user = App.getUser();
+            if (!user || user.role !== 'DOCTOR') {
+                window.location.href = 'login.html';
+                return;
+            }
+
+            try {
+                const doc = await App.request('/doctor/profile');
+                document.getElementById('doctor-welcome').innerText = `Welcome, ${doc.fullName}`;
+                document.getElementById('doctor-info').innerText = `${doc.specialization} | License: ${doc.licenseNumber} | Department: ${doc.departmentName || 'Clinical'}`;
+                loadQueues();
+            } catch (err) {
+                console.error(err);
+            }
+        });
+
+        async function loadQueues() {
+            try {
+                const res = await App.request('/appointments/queue-status');
+                const emerBody = document.getElementById('emergency-queue-body');
+                const normBody = document.getElementById('normal-queue-body');
+
+                emerBody.innerHTML = res.emergencyQueue.length === 0 ? '<tr><td colspan="3">No emergency cases.</td></tr>' :
+                    res.emergencyQueue.map(a => `
+                        <tr>
+                            <td><strong>${a.appointmentNumber}</strong></td>
+                            <td>${a.patientName || 'Patient'}</td>
+                            <td><span class="badge badge-${a.priorityLevel.toLowerCase()}">${a.priorityLevel}</span></td>
+                        </tr>
+                    `).join('');
+
+                normBody.innerHTML = res.normalQueue.length === 0 ? '<tr><td colspan="3">No routine appointments.</td></tr>' :
+                    res.normalQueue.map(a => `
+                        <tr>
+                            <td><strong>${a.appointmentNumber}</strong></td>
+                            <td>${a.patientName || 'Patient'}</td>
+                            <td>${a.appointmentTime}</td>
+                        </tr>
+                    `).join('');
+            } catch (err) {
+                console.error(err);
+            }
+        }
+
+        async function callNextPatient() {
+            try {
+                const res = await App.request('/appointments/next-queue', { method: 'POST' });
+                if (res.appointment) {
+                    const appt = res.appointment;
+                    document.getElementById('active-consultation-card').style.display = 'block';
+                    document.getElementById('active-patient-details').innerHTML = `
+                        <p><strong>Appointment:</strong> ${appt.appointmentNumber} | <strong>Priority:</strong> <span class="badge badge-${appt.priorityLevel.toLowerCase()}">${appt.priorityLevel}</span></p>
+                        <p><strong>Patient ID:</strong> #${appt.patientId} | <strong>Reason:</strong> ${appt.reason || 'General Consultation'}</p>
+                        <p style="color:var(--secondary-color); font-size:0.9rem;">Queue Dispatch Engine: ${res.queueType}</p>
+                    `;
+                    document.getElementById('active-appt-id').value = appt.id;
+                    document.getElementById('active-patient-id').value = appt.patientId;
+                    App.showAlert(`Patient ${appt.patientName || appt.patientId} called successfully! (${res.queueType})`, 'success');
+                    loadQueues();
+                } else {
+                    App.showAlert('No active patients waiting in queue.', 'warning');
+                }
+            } catch (err) {
+                App.showAlert(err.message, 'danger');
+            }
+        }
+
+        document.getElementById('diagnosis-form').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const payload = {
+                appointmentId: document.getElementById('active-appt-id').value,
+                patientId: document.getElementById('active-patient-id').value,
+                diagnosis: document.getElementById('diagnosis').value,
+                symptoms: document.getElementById('symptoms').value,
+                treatmentPlan: document.getElementById('treatmentPlan').value,
+                doctorNotes: document.getElementById('doctorNotes').value
+            };
+
+            try {
+                await App.request('/doctor/diagnose', {
+                    method: 'POST',
+                    body: JSON.stringify(payload)
+                });
+                App.showAlert('Consultation completed and diagnosis recorded!', 'success');
+                document.getElementById('active-consultation-card').style.display = 'none';
+                document.getElementById('diagnosis-form').reset();
+                loadQueues();
+            } catch (err) {
+                App.showAlert(err.message, 'danger');
+            }
+        });
+    </script>
+</body>
+</html>

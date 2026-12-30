@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Login - Smart Hospital Portal</title>
+    <link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+    <nav class="navbar">
+        <a href="index.html" class="navbar-brand">🏥 Smart Hospital</a>
+    </nav>
+
+    <div class="container" style="max-width: 450px; margin-top: 4rem;">
+        <div class="card">
+            <h2 style="text-align: center; color: var(--secondary-color); margin-bottom: 1.5rem;">User Portal Login</h2>
+            <div id="alert-box"></div>
+
+            <form id="login-form">
+                <div class="form-group">
+                    <label>Email Address</label>
+                    <input type="email" id="email" class="form-control" placeholder="e.g. john.doe@gmail.com" required>
+                </div>
+                <div class="form-group">
+                    <label>Password</label>
+                    <input type="password" id="password" class="form-control" placeholder="••••••••" required>
+                </div>
+                <button type="submit" class="btn btn-primary" style="width: 100%; margin-top: 1rem;">Sign In</button>
+            </form>
+
+            <div style="margin-top: 1.5rem; text-align: center; font-size: 0.9rem; color: var(--text-muted);">
+                Don't have a patient account? <a href="register.html" style="color: var(--secondary-color);">Register Here</a>
+            </div>
+            <div style="margin-top: 1.5rem; padding: 0.8rem; background: rgba(13,202,240,0.1); border-radius: 8px; font-size: 0.85rem;">
+                <strong>Demo Credentials:</strong><br>
+                Admin: <code>admin@hospital.com</code> | <code>Password@123</code><br>
+                Doctor: <code>dr.robert@hospital.com</code> | <code>Password@123</code><br>
+                Patient: <code>john.doe@gmail.com</code> | <code>Password@123</code>
+            </div>
+        </div>
+    </div>
+
+    <script src="js/app.js"></script>
+    <script>
+        document.getElementById('login-form').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const email = document.getElementById('email').value;
+            const password = document.getElementById('password').value;
+
+            try {
+                const res = await App.request('/auth/login', {
+                    method: 'POST',
+                    body: JSON.stringify({ email, password })
+                });
+
+                App.setSession(res.token, res.user, res.patient);
+                App.showAlert('Login successful! Redirecting...', 'success');
+
+                setTimeout(() => {
+                    if (res.user.role === 'PATIENT') window.location.href = 'patient-dashboard.html';
+                    else if (res.user.role === 'DOCTOR') window.location.href = 'doctor-dashboard.html';
+                    else if (res.user.role === 'ADMIN') window.location.href = 'admin-dashboard.html';
+                }, 800);
+            } catch (err) {
+                App.showAlert(err.message, 'danger');
+            }
+        });
+    </script>
+</body>
+</html>
